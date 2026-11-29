@@ -68,7 +68,7 @@ The **project owner** is a separate role that owns the Form, Sheet, Script, and 
 | F3 | `AttendeeID` generation | `Utilities.getUuid()`, lowercase, hyphens removed, text in F. |
 | F4 | QR rendering and hosting | QR holds only the ID; PNG stored in a Drive folder shared as "Anyone with the link can view"; link in G. |
 | F5 | Automated ticket email | `GmailApp` from a verified "Send as" alias; QR as inline image; EmailSent in H. |
-| F6 | Check-in web scanner | Served by `doGet()`; `BarcodeDetector`; sends only ID + PIN to `checkIn(id, pin)`; writes I-J. |
+| F6 | Check-in web scanner | Served by `doGet()`; operator photographs the QR with a file input (`capture="environment"`), decoded by a vendored `jsQR` library; sends only ID + PIN to `checkIn(id, pin)`; writes I-J. No `getUserMedia`. |
 | F7 | PIN protection | `SCANNER_PIN` in Script Properties, checked before writing; held in page session, never in source or URL. |
 | F8 | Duplicate-scan protection | Reject with "Already checked in at <time>"; never overwrite the first check-in. |
 | F9 | Testing and QA | Four stage tests plus a 3-registration end-to-end test; TEST_LOG.md and GO_NO_GO.md. |
@@ -108,7 +108,7 @@ Grouped by task (member).
 
 **Story:** As an operator, I want to scan a QR on my phone so that the attendee is checked in quickly and safely.
 - **AC1:** `doGet()` serves the scanner page via `HtmlService`.
-- **AC2:** The page uses `BarcodeDetector` and shows a clear "use a supported browser" message when unavailable; no paid library.
+- **AC2:** The page uses a file input with `capture="environment"` so a phone camera takes a photo of the QR (on desktop, a saved image can be chosen). The vendored `jsQR` decoder reads the image; if it cannot load, a clear "QR scanning unavailable" message is shown. No `getUserMedia`, no paid services, no external QR website.
 - **AC3:** A scan yields only the `AttendeeID`; the operator enters `SCANNER_PIN` once per session (kept in session memory, never in source or URL).
 - **AC4:** The page calls `checkIn(id, pin)` via `google.script.run` and shows success with the name, "Already checked in at <time>" for duplicates, and a clear error for unknown ID, wrong PIN, or no connection. Nothing is cached offline.
 - **AC5:** The web app is deployed with Execute as: Me, Who has access: Anyone (owner configures).
@@ -189,7 +189,7 @@ The QR PNG is saved by the script to a dedicated Drive folder shared as "Anyone 
 | QR | Small QR library in `/backend` (no third-party QR website) |
 | QR storage | Google Drive folder shared as "Anyone with the link can view" |
 | Email | `GmailApp` from a verified "Send as" alias; quota via `MailApp.getRemainingDailyQuota()` |
-| Scanner | Apps Script web app (`HtmlService`, `BarcodeDetector`, `google.script.run`) |
+| Scanner | Apps Script web app (`HtmlService`, photo file input + vendored `jsQR`, `google.script.run`) |
 | Collaboration | Git + PRs; no member pushes to `main` |
 
 ### 7.2 Data flow
@@ -237,7 +237,7 @@ Scope: the scanner page header + page title, the email template header, and the 
 - **Security:** `SCANNER_PIN` lives in Script Properties and is checked before any write; held in page session, never in source or URL. The ID is unguessable and treated as a secret. No secrets or real attendee data in files. QR holds only the ID.
 - **Performance:** `MailApp.getRemainingDailyQuota()` is checked before sending; the scanner sends only the ID and PIN and caches nothing.
 - **Reliability:** Duplicate scans never overwrite the first check-in. Unknown/tampered IDs are rejected. On scanner error a clear message is shown and nothing is cached, so no stale writes.
-- **Compatibility:** Scanner relies on `BarcodeDetector`; unsupported browsers get a clear message to use a supported browser. Camera permission and HTTPS assumed.
+- **Compatibility:** Scanner avoids `getUserMedia` because Apps Script's iframe blocks it (Google: intended behavior). It uses a photo file input instead, which works on iPhone Safari, Android Chrome/Samsung Internet, and desktop browsers; the photo stays in the browser and only the ID + PIN are sent. HTTPS and a working file input are required.
 - **Free tier:** No paid services. Quota is 100 recipients/day (consumer Gmail) or 1,500 (Workspace); check with `MailApp.getRemainingDailyQuota()`.
 - **Timezone:** One `EVENT_TIMEZONE` constant in the script, set to the event's local zone, used for all timestamps.
 

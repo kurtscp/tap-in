@@ -389,14 +389,20 @@ function drawFormatInfo_(matrix, mask, size) {
   }
   const bits = ((data << 10) | rem) ^ 0x5412;
 
-  for (let i = 0; i <= 5; i++) matrix[8][i] = (bits >> i) & 1;
-  matrix[8][7] = (bits >> 6) & 1;
-  matrix[8][8] = (bits >> 7) & 1;
-  matrix[7][8] = (bits >> 8) & 1;
-  for (let i = 9; i < 15; i++) matrix[14 - i][8] = (bits >> i) & 1;
+  // Two copies of the 15 format bits. Bit i goes to the positions below.
+  // Copy 1: column 8 (rows 0-5, 7, 8, 14..20); copy 2: row 8
+  // (columns size-1..size-8, 7, 5..0). The dark module at (size-8, 8)
+  // is reserved separately and must stay dark.
+  for (let i = 0; i < 15; i++) {
+    const mod = (bits >> i) & 1;
+    if (i < 6) matrix[i][8] = mod;
+    else if (i < 8) matrix[i + 1][8] = mod;
+    else matrix[size - 15 + i][8] = mod;
 
-  for (let i = 0; i < 8; i++) matrix[size - 1 - i][8] = (bits >> i) & 1;
-  for (let i = 8; i < 15; i++) matrix[8][size - 15 + i] = (bits >> i) & 1;
+    if (i < 8) matrix[8][size - i - 1] = mod;
+    else if (i < 9) matrix[8][7] = mod;
+    else matrix[8][15 - i - 1] = mod;
+  }
 }
 
 function drawVersionInfo_(matrix, version, size) {
